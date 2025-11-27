@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Car Detection Demo (Webcam-to-ML)</title>
+  <style>
+    body { background: #1d1d1d; color: #fff; font-family: sans-serif; text-align: center; }
+    #canvas { border: 2px solid #888; margin-top: 10px;}
+    #capture { margin-top: 10px; }
+    #status { margin-top: 15px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Detect Cars with Your Webcam (ML Backend)</h2>
+  <video id="webcam" autoplay width="400" height="300"></video><br>
+  <button id="capture">Capture & Detect</button>
+  <canvas id="canvas" width="400" height="300"></canvas>
+  <div id="status"></div>
+<script>
+const video = document.getElementById('webcam');
+const canvas = document.getElementById('canvas');
+const context = canvas.getContext('2d');
+const statusDiv = document.getElementById('status');
+
+
+navigator.mediaDevices.getUserMedia({video: true}).then(stream => {
+  video.srcObject = stream;
+});
+
+
+document.getElementById('capture').onclick = async () => {
+ 
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+
+  canvas.toBlob(async (blob) => {
+    statusDiv.innerText = "Sending to server, please wait...";
+    
+    const form = new FormData();
+    form.append('file', blob, 'webcam.jpg');
+    const response = await fetch('http://127.0.0.1:8000/detect', {
+      method: 'POST',
+      body: form
+    });
+
+    if(response.ok){
+      const result = await response.json();
+      let found = false;
+      
+      for(let det of result.detections){
+        if(det.label === "car" && det.score > 0.3){
+          found = true;
+          context.strokeStyle = "lime";
+          context.lineWidth = 3;
+          let [xmin, ymin, xmax, ymax] = det.bbox;
+          context.strokeRect(xmin, ymin, xmax-xmin, ymax-ymin);
+          context.font = "18px Arial";
+          context.fillStyle = "yellow";
+          context.fillText(`car (${(det.score*100).toFixed(1)}%)`, xmin, ymin>20?ymin-5:15);
+        }
+      }
+      statusDiv.innerText = found ? "Car detected!" : "No car detected.";
+    } else {
+      statusDiv.innerText = "Error: Backend offline or failed prediction.";
+    }
+  }, 'image/jpeg');
+}
+</script>
+</body>
+</html>
